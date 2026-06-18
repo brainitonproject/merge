@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Brain It On! Level Merger</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #121214;
+            color: #e2e2e9;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .card {
+            background-color: #1a1a24;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            width: 100%;
+            max-width: 650px;
+            text-align: center;
+        }
+
+        h1 {
+            color: #00ffff;
+            margin-bottom: 25px;
+            font-size: 28px;
+        }
+
+        textarea,
+        input[type="text"],
+        input[type="number"],
+        select {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0 20px 0;
+            border-radius: 6px;
+            border: 1px solid #323242;
+            background-color: #0f0f13;
+            color: #ffffff;
+            box-sizing: border-box;
+            font-size: 16px;
+            vertical-align: middle;
+            font-family: inherit;
+        }
+
+        textarea:focus,
+        input:focus,
+        select:focus {
+            border-color: #00ffff;
+            outline: none;
+        }
+
+        .btn {
+            background-color: #00ffff;
+            color: #121214;
+            border: none;
+            padding: 14px 28px;
+            border-radius: 6px;
+            font-weight: bold;
+            cursor: pointer;
+            font-size: 16px;
+            transition: 0.2s;
+            width: 100%;
+        }
+
+        .btn:hover {
+            background-color: #00cccc;
+        }
+
+        .panel {
+            text-align: left;
+        }
+
+        #status {
+            margin-top: 15px;
+            font-weight: bold;
+            text-align: center;
+            color: #a0a0b0;
+        }
+
+        label {
+            font-weight: bold;
+            font-size: 14px;
+            color: #a0a0b0;
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .contributors-box {
+            margin-top: 35px;
+            padding-top: 20px;
+            border-top: 1px dashed #323242;
+            text-align: center;
+        }
+
+        .contributors-title {
+            font-size: 12px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: #8a8a9e;
+            margin-bottom: 12px;
+        }
+
+        .contributors-list {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .contributor-tag {
+            background-color: #0f0f13;
+            border: 1px solid #22222e;
+            padding: 4px 12px;
+            border-radius: 15px;
+            font-size: 13px;
+            color: #00ffff;
+            font-weight: 500;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="card" id="appSpace">
+        <h1>Level Merger Suite</h1>
+
+        <div class="panel">
+            <label>Base Level Code</label>
+            <textarea id="mergeBaseInput" rows="3" placeholder="Paste primary Base64 level code here..."></textarea>
+            
+            <label>Additional Level Code(s)</label>
+            <textarea id="mergeAddInput" rows="4"
+                placeholder="Paste secondary Base64 level code(s) here. Separate multiple codes with newlines..."></textarea>
+            
+            <button class="btn" id="mergeBtn">Merge Levels & Copy Code</button>
+        </div>
+
+        <div id="status">Ready for operations.</div>
+
+        <div class="contributors-box">
+            <div class="contributors-title">Project Contributors</div>
+            <div class="contributors-list">
+                <span class="contributor-tag">Magnetic42</span>
+                <span class="contributor-tag">ItsTheta07</span>
+                <span class="contributor-tag">Natopez</span>
+                <span class="contributor-tag">Rembeoride1372</span>
+                <span class="contributor-tag">Govlin65</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const statusDiv = document.getElementById('status');
+
+        function lzfDecompress(dataBytes) {
+            let dataLen = dataBytes.length;
+            let output = [];
+            let cursor = 0;
+
+            while (cursor < dataLen) {
+                let ctrl = dataBytes[cursor++];
+                if (ctrl < 32) {
+                    let length = ctrl + 1;
+                    for (let i = 0; i < length; i++) output.push(dataBytes[cursor++]);
+                } else {
+                    let length = ctrl >> 5;
+                    let offsetHigh = (ctrl & 0x1f) << 8;
+                    if (length === 7) length += dataBytes[cursor++];
+                    let offset = offsetHigh | dataBytes[cursor++];
+                    length += 2;
+                    let refPos = output.length - offset - 1;
+                    for (let i = 0; i < length; i++) output.push(output[refPos++]);
+                }
+            }
+
+            let str = "";
+            for (let i = 0; i < output.length; i++) str += String.fromCharCode(output[i]);
+            return str;
+        }
+
+        function repairMalformedJson(rawStr) {
+            let fixed = rawStr.replace(/([\{\,])(?:\s*)([a-zA-Z0-9_]+)(?:\s*):/g, '$1"$2":');
+            fixed = fixed.replace(/([\{\,])(?:\s*)([a-zA-Z0-9_]+)"\s*:/g, '$1"$2":');
+            if (fixed.endsWith('],background_001"}')) fixed = fixed.replace('],background_001"}', '],"b":"background_001"}');
+            if (fixed.endsWith('],background_025"}')) fixed = fixed.replace('],background_025"}', '],"b":"background_025"}');
+            return fixed;
+        }
+
+        document.getElementById('mergeBtn').addEventListener('click', () => {
+            const baseCode = document.getElementById('mergeBaseInput').value.trim();
+            const addCodeRaw = document.getElementById('mergeAddInput').value.trim();
+            
+            if (!baseCode) {
+                statusDiv.innerHTML = `<span style="color: #ffaa00;">Error: Paste a base level code first.</span>`;
+                return;
+            }
+            if (!addCodeRaw) {
+                statusDiv.innerHTML = `<span style="color: #ffaa00;">Error: Paste at least one additional level code.</span>`;
+                return;
+            }
+
+            try {
+                statusDiv.innerText = "Parsing base level data...";
+                const decodedBase = atob(baseCode);
+                const bytesBase = new Uint8Array(decodedBase.length);
+                for (let i = 0; i < decodedBase.length; i++) bytesBase[i] = decodedBase.charCodeAt(i);
+                const baseJsonStr = repairMalformedJson(lzfDecompress(bytesBase));
+                const baseLevel = JSON.parse(baseJsonStr);
+                
+                if (!baseLevel.l) baseLevel.l = [];
+
+                const addCodes = addCodeRaw.split('\n').map(c => c.trim()).filter(c => c);
+                let addedCount = 0;
+
+                for (let i = 0; i < addCodes.length; i++) {
+                    statusDiv.innerText = `Merging additional level ${i + 1}/${addCodes.length}...`;
+                    const decodedAdd = atob(addCodes[i]);
+                    const bytesAdd = new Uint8Array(decodedAdd.length);
+                    for (let j = 0; j < decodedAdd.length; j++) bytesAdd[j] = decodedAdd.charCodeAt(j);
+                    const addJsonStr = repairMalformedJson(lzfDecompress(bytesAdd));
+                    const addLevel = JSON.parse(addJsonStr);
+                    
+                    if (addLevel.l && addLevel.l.length > 0) {
+                        baseLevel.l = baseLevel.l.concat(addLevel.l);
+                        addedCount += addLevel.l.length;
+                    }
+                }
+
+                baseLevel.n = "MERGED LEVEL";
+                const finalJsonStr = JSON.stringify(baseLevel);
+
+                statusDiv.innerText = "Executing byte-stream compression...";
+                const compressedBytes = lzfCompress(finalJsonStr);
+                const finalBase64 = btoa(String.fromCharCode(...compressedBytes));
+
+                navigator.clipboard.writeText(finalBase64).then(() => {
+                    statusDiv.innerHTML = `<span style="color: #00ff00;">[SUCCESS] Merged ${addCodes.length} level(s)! Added ${addedCount} objects. Code copied to clipboard.</span>`;
+                }).catch(() => {
+                    statusDiv.innerHTML = `<span style="color: #ffaa00;">Merge passed, clipboard blocked. Check console logs.</span>`;
+                    console.log(finalBase64);
+                });
+
+            } catch (err) {
+                statusDiv.innerHTML = `<span style="color: #ff3366;">Merge failed: ${err.message}</span>`;
+                console.error(err);
+            }
+        });
+
+        function lzfCompress(inputString) {
+            const data = new TextEncoder().encode(inputString);
+            const dataLen = data.length;
+            const compressed = [];
+            let cursor = 0;
+            const MAX_WINDOW = 8192;
+            let literalBuffer = [];
+
+            function flushLiterals() {
+                while (literalBuffer.length > 0) {
+                    const chunkSize = Math.min(literalBuffer.length, 32);
+                    compressed.push(chunkSize - 1);
+                    for (let i = 0; i < chunkSize; i++) compressed.push(literalBuffer[i]);
+                    literalBuffer.splice(0, chunkSize);
+                }
+            }
+
+            while (cursor < dataLen) {
+                let bestMatchDist = 0, bestMatchLen = 0;
+                const winStart = Math.max(0, cursor - MAX_WINDOW);
+
+                for (let candStart = cursor - 1; candStart >= winStart; candStart--) {
+                    const maxLen = Math.min(264, dataLen - cursor);
+                    if (maxLen <= bestMatchLen) continue;
+                    let len = 0;
+                    while (len < maxLen && data[candStart + len] === data[cursor + len]) len++;
+                    if (len >= 3 && len > bestMatchLen) { bestMatchLen = len; bestMatchDist = cursor - candStart - 1; }
+                }
+
+                if (bestMatchLen >= 3) {
+                    flushLiterals();
+                    if (bestMatchLen <= 8) {
+                        compressed.push(((bestMatchLen - 2) << 5) | (bestMatchDist >> 8));
+                        compressed.push(bestMatchDist & 0xFF);
+                    } else {
+                        compressed.push(0xE0 | (bestMatchDist >> 8));
+                        compressed.push(bestMatchLen - 9);
+                        compressed.push(bestMatchDist & 0xFF);
+                    }
+                    cursor += bestMatchLen;
+                } else {
+                    literalBuffer.push(data[cursor]);
+                    cursor++;
+                }
+            }
+            flushLiterals();
+            return new Uint8Array(compressed);
+        }
+    </script>
+</body>
+</html>
